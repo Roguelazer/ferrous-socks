@@ -5,6 +5,7 @@ UNRELEASED
 - Upgrade to Rust 2024; bump MSRV to 1.88.0
 - Replace `log` with `tracing`
 - Remove syslog support
+- Remove support for printing timestamps in the local timezone
 
 1.0.8
 -----

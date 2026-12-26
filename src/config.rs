@@ -264,9 +264,7 @@ impl Config {
             .log_level
             .unwrap_or(self.log_level)
             .conv::<tracing_subscriber::filter::LevelFilter>();
-        let builder = tracing_subscriber::fmt()
-            .with_max_level(log_level)
-            .with_timer(tracing_subscriber::fmt::time::ChronoLocal::rfc_3339());
+        let builder = tracing_subscriber::fmt().with_max_level(log_level);
         if self.log_json {
             builder
                 .event_format(tracing_subscriber::fmt::format::json())
