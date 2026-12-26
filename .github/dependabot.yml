@@ -25,7 +25,7 @@ updates:
     cooldown:
       default-days: 3
     groups:
-      workflows:
+      prek:
         applies-to: version-updates
         patterns:
           - '*'
