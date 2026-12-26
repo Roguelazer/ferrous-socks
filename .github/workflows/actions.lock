@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.0'
-        - 'dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88'
+        - 'dtolnay/rust-toolchain@master'
         - 'embarkstudios/cargo-deny-action@v2.0.20'
         - 'swatinem/rust-cache@v2.9.1'
         - 'taiki-e/install-action@v2.91.6'
@@ -18,9 +18,9 @@ dependencies:
         commit: 'sha1-9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'
         owner_id: 44036562
         repo_id: 197814629
-    'dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88':
+    'dtolnay/rust-toolchain@master':
         ref: 'master'
-        commit: 'sha1-fa04a1451ff1842e2626ccb99004d0195b455a88'
+        commit: 'sha1-d915a31d3cb64096b97269d1c7dd6373c82e7d31'
         owner_id: 1940490
         repo_id: 260749683
     'embarkstudios/cargo-deny-action@v2.0.20':
