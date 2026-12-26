@@ -10,8 +10,8 @@ jobs:
     name: Prune Unused Dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.0
-      - uses: taiki-e/install-action@v2.91.6
+      - uses: actions/checkout@v7.0.1
+      - uses: taiki-e/install-action@v2.91.7
         with:
           tool: cargo-machete
       - run: cargo machete
@@ -19,8 +19,8 @@ jobs:
     name: Sort Cargo.toml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.0
-      - uses: taiki-e/install-action@v2.91.6
+      - uses: actions/checkout@v7.0.1
+      - uses: taiki-e/install-action@v2.91.7
         with:
           tool: cargo-sort
       - run: cargo sort
@@ -29,14 +29,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.0
+        uses: actions/checkout@v7.0.1
       - name: Install rust
         id: install-rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
           components: rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2.9.1
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: "${{ steps.install-rust.outputs.cachekey }}"
       - run: cargo clippy --all-targets -- -D warnings
@@ -49,16 +49,16 @@ jobs:
         # bump this when bumping the MSRV
         rust: ["1.88.0", stable, beta]
     steps:
-      - uses: actions/checkout@v7.0.0
+      - uses: actions/checkout@v7.0.1
       - name: Install rust
         id: install-rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@v2.9.1
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: "${{ steps.install-rust.outputs.cachekey }}"
-      - uses: taiki-e/install-action@v2.91.6
+      - uses: taiki-e/install-action@v2.91.7
         with:
           tool: nextest@0.9.126
       - name: Test
@@ -67,9 +67,9 @@ jobs:
     name: Run cargo-deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.0
+      - uses: actions/checkout@v7.0.1
       - name: Check
-        uses: EmbarkStudios/cargo-deny-action@v2.0.20
+        uses: EmbarkStudios/cargo-deny-action@v2.1.5
   ci-required-steps:
     name: CI Required Steps
     needs: [lint, test, audit]
