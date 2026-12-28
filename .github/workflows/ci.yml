@@ -54,7 +54,7 @@ jobs:
         id: install-rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: stable
+          toolchain: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: "${{ steps.install-rust.outputs.cachekey }}"
@@ -63,6 +63,22 @@ jobs:
           tool: nextest@0.9.126
       - name: Test
         run: cargo nextest run
+  check-example-config:
+    name: "Check Example Config"
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install rust
+        id: install-rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: "${{ steps.install-rust.outputs.cachekey }}"
+      - name: Check example config
+        run: cargo run -- --config example.toml check-config
   audit:
     name: Run cargo-deny
     runs-on: ubuntu-latest
