@@ -1,7 +1,8 @@
 name: Release
 on:
   push:
-    tags: ["[0-9.]*"]
+    tags:
+      - "*"
   workflow_dispatch:
 jobs:
   build:
