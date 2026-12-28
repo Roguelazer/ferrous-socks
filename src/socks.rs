@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -229,7 +230,7 @@ where
         {
             Ok(h) => h.context("error reading PROXY protocol")?,
             Err(err) => {
-                tracing::warn!(conn_id, ?err, "timeout reading PROXY header");
+                tracing::warn!(?err, "timeout reading PROXY header");
                 stats.proxy_protocol_timeout();
                 return Ok(false);
             }
@@ -242,35 +243,47 @@ where
     } else {
         address
     };
-    tracing::debug!(?conn_id, ?address, "accepted connection");
+    tracing::Span::current().record("source_address", tracing::field::display(address));
+    tracing::debug!("accepted connection");
     let mut username = None;
-    let already_read = match handshake_auth(&mut socket)
-        .await
-        .context("error handshaking auth")?
-    {
-        HandshakeResult::Okay => None,
-        HandshakeResult::AuthenticatedAs(u) => {
+    let already_read = match handshake_auth(&mut socket).await {
+        Ok(HandshakeResult::Okay) => None,
+        Ok(HandshakeResult::AuthenticatedAs(u)) => {
             stats.handshake_authenticated();
             username = Some(u);
             None
         }
-        HandshakeResult::Failed => {
+        Ok(HandshakeResult::Failed) => {
             stats.handshake_failed();
-            tracing::warn!(conn_id, "handshake failed");
+            tracing::warn!("handshake failed (SOCKS protocol error)");
             return Ok(false);
         }
-        HandshakeResult::Version4(bytes) => Some(bytes),
+        Ok(HandshakeResult::Version4(bytes)) => Some(bytes),
+        Err(e) if e.kind() == ErrorKind::BrokenPipe || e.kind() == ErrorKind::UnexpectedEof => {
+            tracing::warn!(err = %e, "client went away during handshake");
+            return Ok(false);
+        }
+        Err(e) => {
+            return Err(e).context("handshaking auth")?;
+        }
     };
     stats.handshake_success();
-    tracing::trace!(conn_id, "handshake succeeded");
-    let request = read_request(&mut socket, already_read, username)
-        .await
-        .context("error reading request")?;
+    tracing::trace!("handshake succeeded");
+    let request = match read_request(&mut socket, already_read, username).await {
+        Ok(r) => r,
+        Err(RequestError::Io(e)) if e.kind() == ErrorKind::UnexpectedEof => {
+            tracing::warn!(err=%e, "client hung up");
+            return Ok(false);
+        }
+        Err(e) => {
+            return Err(e).context("reading request");
+        }
+    };
     if let Some(request) = request {
         if let Some(ref u) = request.username {
-            tracing::trace!(conn_id, username = u, "authenticated");
+            tracing::trace!(username = u, "authenticated");
         } else {
-            tracing::debug!(conn_id, "unauthenticated");
+            tracing::debug!("unauthenticated");
         }
         let version = request.ver;
         stats.set_request(conn_id, &request);
@@ -283,21 +296,21 @@ where
                     match c {
                         Ok(Connection::Connected(c)) => c,
                         Ok(Connection::NotAllowed) => {
-                            tracing::warn!(conn_id, ?request, "denying connection");
+                            tracing::warn!(?request, "denying connection");
                             Reply::ConnectionNotAllowed
                                 .write_error(&mut socket, version)
                                 .await?;
                             return Ok(false);
                         }
                         Ok(Connection::AddressNotSupported) => {
-                            tracing::warn!(conn_id, ?request, "bad address family");
+                            tracing::warn!(?request, "bad address family");
                             Reply::AddressNotSupported
                                 .write_error(&mut socket, version)
                                 .await?;
                             return Ok(false);
                         }
                         Ok(Connection::SocksFailure) => {
-                            tracing::warn!(conn_id, ?request, "failure (resolution?)");
+                            tracing::warn!(?request, "failure (resolution?)");
                             Reply::SocksFailure
                                 .write_error(&mut socket, version)
                                 .await?;
@@ -307,13 +320,13 @@ where
                             Reply::NetworkUnreachable
                                 .write_error(&mut socket, version)
                                 .await?;
-                            tracing::warn!(conn_id, ?err, ?request, "error connecting");
+                            tracing::warn!(?err, ?request, "error connecting");
                             return Ok(false);
                         }
                     }
                 }
                 Err(err) => {
-                    tracing::warn!(conn_id, ?err, ?request, "timeout connecting");
+                    tracing::warn!(?err, ?request, "timeout connecting");
                     Reply::TtlExpired.write_error(&mut socket, version).await?;
                     stats.handshake_timeout();
                     return Ok(false);
@@ -322,7 +335,7 @@ where
         let remote_end = conn.peer_addr().context("error getting peer address")?;
         let local_end = conn.local_addr().context("error getting local address")?;
         stats.set_connection(conn_id, local_end, remote_end);
-        tracing::info!(conn_id, ?remote_end, ?local_end, "session established");
+        tracing::info!(?remote_end, ?local_end, "session established");
         match version {
             Version::Five => {
                 socket
@@ -354,16 +367,25 @@ where
                     .context("error writing v4 response header")?;
             }
         }
-        let (stoc, ctos) = tokio::io::copy_bidirectional(&mut conn, &mut socket)
-            .await
-            .context("error copying body")?;
+        let (stoc, ctos) = match tokio::io::copy_bidirectional(&mut conn, &mut socket).await {
+            Ok(counters) => counters,
+            Err(e) if e.kind() == ErrorKind::BrokenPipe || e.kind() == ErrorKind::UnexpectedEof => {
+                tracing::warn!(err = %e, "error during transfer");
+                return Ok(false);
+            }
+            Err(e) => {
+                return Err(e).context("copying body");
+            }
+        };
         stats.record_traffic(stoc, ctos);
+        tracing::Span::current().record("bytes_copied", stoc.saturating_add(ctos));
         Ok(true)
     } else {
         Ok(false)
     }
 }
 
+#[tracing::instrument("handle_connection", skip_all, fields(conn_id, source_address = tracing::field::Empty, bytes_copied = tracing::field::Empty))]
 async fn handle_one_connection_wrapper(
     socket: TcpStream,
     address: SocketAddr,
@@ -372,6 +394,7 @@ async fn handle_one_connection_wrapper(
     permit: Permit,
 ) {
     let conn_id = stats.start_request(address);
+    tracing::Span::current().record("conn_id", conn_id);
     if let Some(timeout) = config.total_timeout {
         match tokio::time::timeout(
             timeout,
@@ -384,10 +407,10 @@ async fn handle_one_connection_wrapper(
             }
             Ok(Err(err)) => {
                 stats.session_error();
-                tracing::error!(conn_id, ?err, "error handling session");
+                tracing::error!(%err, "error handling session");
             }
             Err(_) => {
-                tracing::warn!(conn_id, "session timed out!");
+                tracing::warn!("session timed out!");
                 stats.session_timeout();
             }
         }
@@ -398,11 +421,11 @@ async fn handle_one_connection_wrapper(
             }
             Err(err) => {
                 stats.session_error();
-                tracing::error!(conn_id, ?err, "error handling session");
+                tracing::error!(%err, "error handling session");
             }
         }
     }
-    tracing::info!(conn_id, "finishing request");
+    tracing::info!("finishing request");
     stats.finish_request(conn_id);
     drop(permit);
 }
@@ -446,7 +469,7 @@ pub async fn run(
     conf: Arc<Config>,
     stats: Arc<Stats>,
     permit: Permit,
-) -> anyhow::Result<(Vec<tokio::task::JoinHandle<std::io::Result<()>>>, Permit)> {
+) -> anyhow::Result<(tokio::task::JoinSet<std::io::Result<()>>, Permit)> {
     let handles = conf
         .listen_address
         .iter()
@@ -478,14 +501,14 @@ pub async fn run(
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .map(|listener| {
-            tokio::spawn(handle_connections(
+            handle_connections(
                 listener,
                 Arc::clone(&conf),
                 Arc::clone(&stats),
                 permit.new_sub(),
-            ))
+            )
         })
-        .collect::<Vec<tokio::task::JoinHandle<_>>>();
+        .collect::<tokio::task::JoinSet<_>>();
     Ok((handles, permit))
 }
 

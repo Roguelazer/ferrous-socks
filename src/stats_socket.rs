@@ -92,6 +92,7 @@ impl StatsServer {
                     let my_stats = Arc::clone(&stats);
                     async {
                         if let Ok(conn) = conn {
+                            tracing::debug!("accepted new stats connection");
                             handle_stats_connection_wrapper(conn, my_stats).await;
                         }
                     }

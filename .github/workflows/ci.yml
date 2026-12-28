@@ -23,7 +23,7 @@ jobs:
       - uses: taiki-e/install-action@v2.91.7
         with:
           tool: cargo-sort
-      - run: cargo sort
+      - run: cargo sort --check
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -38,7 +38,7 @@ jobs:
           components: rustfmt,clippy
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: "${{ steps.install-rust.outputs.cachekey }}"
+          key: "${{ steps.install-rust.outputs.cachekey }}-lint"
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo fmt --all -- --check
   test:
@@ -54,15 +54,30 @@ jobs:
         id: install-rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: stable
+          toolchain: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: "${{ steps.install-rust.outputs.cachekey }}"
+          key: "${{ steps.install-rust.outputs.cachekey }}-test"
       - uses: taiki-e/install-action@v2.91.7
         with:
           tool: nextest@0.9.126
       - name: Test
         run: cargo nextest run
+  check-example-config:
+    name: "Check Example Config"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install rust
+        id: install-rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: "${{ steps.install-rust.outputs.cachekey }}-build"
+      - name: Check example config
+        run: cargo run -- --config example.toml check-config
   audit:
     name: Run cargo-deny
     runs-on: ubuntu-latest
@@ -122,7 +137,7 @@ jobs:
         run: cat ${{ steps.scan-all.outputs.sarif }}
   ci-required-steps:
     name: CI Required Steps
-    needs: [lint, test, audit, prek, docker-test-build]
+    needs: [lint, check-unused-deps, sort-cargo-toml, test, audit, check-example-config, prek, docker-test-build]
     if: always()
     runs-on: ubuntu-24.04
     steps:

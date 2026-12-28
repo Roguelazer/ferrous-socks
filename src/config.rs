@@ -266,9 +266,8 @@ impl Config {
             .conv::<tracing_subscriber::filter::LevelFilter>();
         let builder = tracing_subscriber::fmt().with_max_level(log_level);
         if self.log_json {
-            builder
-                .event_format(tracing_subscriber::fmt::format::json())
-                .init()
+            let format = tracing_subscriber::fmt::format::json().with_ansi(false);
+            builder.json().event_format(format).init()
         } else {
             let format = tracing_subscriber::fmt::format().compact();
             builder.event_format(format).init()
