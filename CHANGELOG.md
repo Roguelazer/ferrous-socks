@@ -1,3 +1,7 @@
+UNRELEASED
+----------
+- Add `catch_unwind` for panic safety
+
 1.1.1
 -----
 - Add `healthcheck` subcommand and move `check-config` / `dump-config` to subcommands
