@@ -1,4 +1,4 @@
-UNRELEASED
+1.1.0
 ----------
 - Move canonical repository location to <https://github.com/Roguelazer/ferrous-socks>
 - Change primary branch from `master` to `main`

@@ -1,6 +1,6 @@
 [package]
 name = "ferrous-socks"
-version = "1.0.8"
+version = "1.1.0"
 authors = ["James Brown <roguelazer@roguelazer.com>"]
 edition = "2024"
 license = "ISC"
