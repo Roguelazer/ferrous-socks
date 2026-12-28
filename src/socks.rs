@@ -469,7 +469,7 @@ async fn handle_connections(
             let outstanding_guard = OutstandingConnectionGuard::acquire(&outstanding);
             let permit = permit.clone();
             tokio::spawn(async move {
-                let res = match AssertUnwindSafe(handle_one_connection_wrapper(
+                if let Err(e) = AssertUnwindSafe(handle_one_connection_wrapper(
                     socket,
                     address,
                     my_config,
@@ -479,20 +479,16 @@ async fn handle_connections(
                 .catch_unwind()
                 .await
                 {
-                    Ok(r) => r,
-                    Err(e) => {
-                        let payload = if let Some(s) = e.downcast_ref::<&str>() {
-                            s
-                        } else if let Some(s) = e.downcast_ref::<String>() {
-                            s.as_str()
-                        } else {
-                            ""
-                        };
-                        tracing::error!(payload, "Uncaught panic!");
-                    }
-                };
+                    let payload = if let Some(s) = e.downcast_ref::<&str>() {
+                        s
+                    } else if let Some(s) = e.downcast_ref::<String>() {
+                        s.as_str()
+                    } else {
+                        ""
+                    };
+                    tracing::error!(payload, "Uncaught panic!");
+                }
                 drop(outstanding_guard);
-                res
             });
         })
         .fold(0usize, |acc, _| async move { acc.wrapping_add(1) })
