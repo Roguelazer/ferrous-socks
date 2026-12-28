@@ -1,5 +1,5 @@
-UNRELEASED
-----------
+1.1.2
+-----
 - Add `catch_unwind` for panic safety
 
 1.1.1
