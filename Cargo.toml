@@ -8,6 +8,10 @@ readme = "README.md"
 repository = "https://github.com/Roguelazer/ferrous-socks"
 rust-version = "1.88.0"
 
+[package.metadata.cargo-machete]
+# only in here to set features
+ignored = ["log"]
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
@@ -16,8 +20,8 @@ byteorder = "1"
 clap = { version = "4", features = ["color", "cargo", "derive", "env"] }
 futures-core = "0.3"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-log = { version = "0.4", features = ["release_max_level_debug"] }
 ip_network = { version = "0.4", features = ["serde"] }
+log = { version = "0.4", features = ["release_max_level_debug"] }
 parking_lot = "0.12"
 permit = "0.2"
 serde = { version = "1", features = ["derive"] }
@@ -31,11 +35,11 @@ toml = { version = "1.0", features = ["serde"] }
 tracing = { version = "0.1", features = ["release_max_level_debug"] }
 tracing-subscriber = { version = "0.3", features = ["ansi", "env-filter", "json", "parking_lot"] }
 
-[dev-dependencies]
-hex-literal = "1.1"
-
 [build-dependencies]
 rust-executable-metadata = { git = "https://github.com/svix/rust-executable-metadata", rev = "43491251da34ec718ec3debbe6c6d3360811ee8d" }
+
+[dev-dependencies]
+hex-literal = "1.1"
 
 [lints.clippy]
 clone_on_ref_ptr = "warn"
@@ -48,7 +52,3 @@ mut_mut = "warn"
 nonstandard_macro_braces = "warn"
 todo = "warn"
 uninlined_format_args = "warn"
-
-[package.metadata.cargo-machete]
-# only in here to set features
-ignored = ["log"]

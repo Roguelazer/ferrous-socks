@@ -1,10 +1,12 @@
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Context;
-use clap::{Args, Parser};
+use clap::{Args, Parser, Subcommand};
 use futures_util::future::FutureExt;
-use tokio::signal::unix::{SignalKind, signal};
+use tokio::{
+    io::AsyncReadExt,
+    signal::unix::{SignalKind, signal},
+};
 
 mod acl;
 mod config;
@@ -18,25 +20,30 @@ mod util;
 
 use config::Config;
 
+#[derive(Clone, PartialEq, Eq, Default, Subcommand)]
+enum Command {
+    #[default]
+    Server,
+    CheckConfig,
+    DumpConfig {
+        path: Option<PathBuf>,
+    },
+    Healthcheck {
+        #[clap(long, default_value_t = 5)]
+        timeout_secs: u8,
+    },
+}
+
 #[derive(Parser)]
 #[command(version, about, long_about)]
 struct Cli {
-    #[clap(
-        short = 'c',
-        long = "config",
-        required_unless_present("dump_config"),
-        value_name = "PATH"
-    )]
+    #[clap(short = 'c', long = "config", value_name = "PATH")]
     /// Path to configuration TOML file
     config: Option<PathBuf>,
-    #[clap(short = 'C', long = "check-config", conflicts_with("dump_config"))]
-    /// Only check the config syntax and then exit
-    check_config: bool,
-    #[clap(long = "dump-config", value_name = "PATH")]
-    /// Dump out config (with defaults interpolated) to the given path; - means stdout
-    dump_config: Option<PathBuf>,
     #[command(flatten, next_help_heading = "LOGGING OPTIONS")]
     logging: CliLogging,
+    #[clap(subcommand)]
+    command: Option<Command>,
 }
 
 #[derive(
@@ -95,6 +102,38 @@ async fn any_shutdown_signal() {
     .await;
 }
 
+async fn run_healthcheck_inner<
+    S: tokio::io::AsyncWrite + tokio::io::AsyncRead + Unpin + 'static,
+>(
+    mut socket: S,
+) -> anyhow::Result<()> {
+    let mut dst = String::new();
+    socket.read_to_string(&mut dst).await?;
+    let s: serde_json::Value = serde_json::from_str(&dst)?;
+    let Some(version) = s.get("stats_version").and_then(|v| v.as_i64()) else {
+        anyhow::bail!("Invalid stats response");
+    };
+    if version != stats::STATS_VERSION as i64 {
+        anyhow::bail!("Invalid stats version")
+    }
+    tracing::info!("stats server looks good");
+    Ok(())
+}
+
+async fn run_healthcheck(listen_address: &str) -> anyhow::Result<()> {
+    if listen_address.starts_with('/') || listen_address.starts_with('.') {
+        tracing::info!(
+            listen_address,
+            "Running healthcheck against Unix domain socket"
+        );
+        let socket = tokio::net::UnixStream::connect(listen_address).await?;
+        run_healthcheck_inner(socket).await
+    } else {
+        let socket = tokio::net::TcpStream::connect(listen_address).await?;
+        run_healthcheck_inner(socket).await
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
@@ -105,26 +144,36 @@ async fn main() -> anyhow::Result<()> {
         Config::default()
     };
 
-    if let Some(dump_path) = cli.dump_config {
-        let dump_path = if dump_path.to_str() == Some("-") {
-            None
-        } else {
-            Some(&dump_path)
-        };
-        conf.dump(dump_path)?;
-        if let Some(path) = dump_path {
-            println!("Config dumped to {path:?}");
+    match cli.command.unwrap_or_default() {
+        Command::CheckConfig => {
+            println!("Config loaded successfully");
+            return Ok(());
         }
-        return Ok(());
-    };
-
-    let conf = Arc::new(conf);
-
-    if cli.check_config {
-        println!("Config loaded successfully");
-        return Ok(());
+        Command::DumpConfig { path } => {
+            conf.dump(path.as_deref())?;
+            if path.is_some() {
+                println!("Config dumped to {path:?}");
+            }
+            return Ok(());
+        }
+        Command::Healthcheck { timeout_secs } => {
+            let Some(listen_address) = &conf.stats_socket_listen_address else {
+                anyhow::bail!(
+                    "Cannot healthcheck unless stats_socket_listen_address is set in config"
+                );
+            };
+            conf.initialize_logging(&cli.logging);
+            tokio::time::timeout(
+                Duration::from_secs(timeout_secs as _),
+                run_healthcheck(listen_address),
+            )
+            .await??;
+            return Ok(());
+        }
+        Command::Server => {}
     }
 
+    let conf = Arc::new(conf);
     conf.initialize_logging(&cli.logging);
 
     let stats = Arc::new(stats::Stats::new());
@@ -168,7 +217,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // Set up the main SOCKS server
-    let (_, p) = socks::run(Arc::clone(&conf), stats, p).await?;
+    let (handles, p) = socks::run(Arc::clone(&conf), stats, p).await?;
 
     // Shut down on signal (TODO: or if the socks server dies?)
     any_shutdown_signal().await;
@@ -182,6 +231,7 @@ async fn main() -> anyhow::Result<()> {
             "shutdown timed out",
         ),
     }
+    handles.join_all().await;
     Ok(())
 }
 

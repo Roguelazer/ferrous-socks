@@ -9,6 +9,8 @@ use serde::Serialize;
 use crate::request::{Connection, Request};
 use crate::util::serialize_system_time;
 
+pub const STATS_VERSION: u8 = 1;
+
 trait StatIncrement {
     type BaseType;
 
@@ -95,6 +97,7 @@ pub struct Stats {
 
 #[derive(Debug, Serialize)]
 pub struct DumpableStats<'a> {
+    stats_version: u8,
     handshake_failed: u64,
     handshake_success: u64,
     handshake_timeout: u64,
@@ -209,6 +212,7 @@ impl Stats {
     pub fn serialize_to_vec(&self) -> Result<Vec<u8>, serde_json::error::Error> {
         let lock = self.sessions.read();
         let buf = DumpableStats {
+            stats_version: STATS_VERSION,
             handshake_failed: self.handshake_failed.load_stat(),
             handshake_success: self.handshake_success.load_stat(),
             handshake_timeout: self.handshake_timeout.load_stat(),
