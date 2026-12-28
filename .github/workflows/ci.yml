@@ -38,7 +38,7 @@ jobs:
           components: rustfmt,clippy
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: "${{ steps.install-rust.outputs.cachekey }}"
+          key: "${{ steps.install-rust.outputs.cachekey }}-lint"
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo fmt --all -- --check
   test:
@@ -57,7 +57,7 @@ jobs:
           toolchain: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: "${{ steps.install-rust.outputs.cachekey }}"
+          key: "${{ steps.install-rust.outputs.cachekey }}-test"
       - uses: taiki-e/install-action@v2.91.7
         with:
           tool: nextest@0.9.126
@@ -75,7 +75,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: "${{ steps.install-rust.outputs.cachekey }}"
+          key: "${{ steps.install-rust.outputs.cachekey }}-build"
       - name: Check example config
         run: cargo run -- --config example.toml check-config
   audit:
