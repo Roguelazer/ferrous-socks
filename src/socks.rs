@@ -1,7 +1,8 @@
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Context;
 use byteorder::{ByteOrder, NetworkEndian};
@@ -430,13 +431,32 @@ async fn handle_one_connection_wrapper(
     drop(permit);
 }
 
+struct OutstandingConnectionGuard {
+    outstanding: Arc<AtomicUsize>,
+}
+
+impl OutstandingConnectionGuard {
+    fn acquire(outer: &Arc<AtomicUsize>) -> Self {
+        outer.fetch_add(1, Ordering::Acquire);
+        Self {
+            outstanding: Arc::clone(outer),
+        }
+    }
+}
+
+impl Drop for OutstandingConnectionGuard {
+    fn drop(&mut self) {
+        self.outstanding.fetch_sub(1, Ordering::Release);
+    }
+}
+
 async fn handle_connections(
     listener: TcpListener,
     conf: Arc<Config>,
     stats: Arc<Stats>,
     permit: Permit,
 ) -> Result<(), tokio::io::Error> {
-    let outstanding = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let outstanding = Arc::new(AtomicUsize::new(0));
 
     let listen_permit = permit.new_sub();
 
@@ -446,16 +466,30 @@ async fn handle_connections(
         .map(|(socket, address)| {
             let my_config = Arc::clone(&conf);
             let my_stats = Arc::clone(&stats);
-            let my_outstanding = Arc::clone(&outstanding);
-
-            my_outstanding.fetch_add(1, Ordering::SeqCst);
-            tokio::spawn(
-                handle_one_connection_wrapper(socket, address, my_config, my_stats, permit.clone())
-                    .map(move |r| {
-                        my_outstanding.fetch_sub(1, Ordering::SeqCst);
-                        r
-                    }),
-            );
+            let outstanding_guard = OutstandingConnectionGuard::acquire(&outstanding);
+            let permit = permit.clone();
+            tokio::spawn(async move {
+                if let Err(e) = AssertUnwindSafe(handle_one_connection_wrapper(
+                    socket,
+                    address,
+                    my_config,
+                    my_stats,
+                    permit.clone(),
+                ))
+                .catch_unwind()
+                .await
+                {
+                    let payload = if let Some(s) = e.downcast_ref::<&str>() {
+                        s
+                    } else if let Some(s) = e.downcast_ref::<String>() {
+                        s.as_str()
+                    } else {
+                        ""
+                    };
+                    tracing::error!(payload, "Uncaught panic!");
+                }
+                drop(outstanding_guard);
+            });
         })
         .fold(0usize, |acc, _| async move { acc.wrapping_add(1) })
         .await;
