@@ -164,8 +164,10 @@ dependencies = [
  "futures-util",
  "hex-literal",
  "ip_network",
+ "log",
  "parking_lot",
  "permit",
+ "rust-executable-metadata",
  "serde",
  "serde_json",
  "strum",
@@ -403,6 +405,15 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "rust-executable-metadata"
+version = "0.1.0"
+source = "git+https://github.com/svix/rust-executable-metadata?rev=43491251da34ec718ec3debbe6c6d3360811ee8d#43491251da34ec718ec3debbe6c6d3360811ee8d"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "scopeguard"

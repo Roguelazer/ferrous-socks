@@ -6,6 +6,7 @@ UNRELEASED
 - Replace `log` with `tracing`
 - Remove syslog support
 - Remove support for printing timestamps in the local timezone
+- Add Dockerfile
 
 1.0.8
 -----
