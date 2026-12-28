@@ -1,5 +1,10 @@
+1.1.1
+-----
+- Add `healthcheck` subcommand and move `check-config` / `dump-config` to subcommands
+- Fix JSON log output
+
 1.1.0
-----------
+-----
 - Move canonical repository location to <https://github.com/Roguelazer/ferrous-socks>
 - Change primary branch from `master` to `main`
 - Upgrade to Rust 2024; bump MSRV to 1.88.0
