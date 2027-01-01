@@ -41,7 +41,7 @@ repos:
     hooks:
       - id: check-useless-excludes
   - repo: https://github.com/zendern/pre-commit-hooks
-    rev: e836f78545794e539d311efb615669bee623751b # frozen: v1.11.0
+    rev: ce8c8c40497c6cd14575dac3038c867cb91fbf19 # frozen: v1.12.0
     hooks:
       - id: gh-actions-lock-verify-local
       - id: gh-actions-lock-verify # manual stage: run in CI with GH_TOKEN
